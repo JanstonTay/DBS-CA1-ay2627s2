@@ -13,21 +13,30 @@ BEGIN;
 -- Filters (all optional, NULL = no filter, they combine):
 --   * p_start_date / p_end_date: order date range, both days included
 --   * p_status: COMPLETED, PACKING or CANCELLED
+--   * p_product_type: product category, e.g. 'Insulated Bottle'
+--   * p_gender: the customer's gender, M or F
 -- Rules:
 --   * the start date cannot be after the end date
 --   * the status must be one of the three above
+--   * the gender must be M or F
+--   * the category must belong to at least one product
 --   * an order with no items still shows (quantity 0, total 0),
 --     so it is not lost from the order count
+--   * with a category chosen, orders with no items drop out
+--     (they have no category)
 -- Newest orders first.
 -- Usage: SELECT * FROM get_sale_order_summary('2025-01-01', '2025-03-31', 'COMPLETED');
+--        SELECT * FROM get_sale_order_summary(NULL, NULL, NULL, 'Insulated Bottle', 'F');
 --        SELECT * FROM get_sale_order_summary();   -- everything
 -- --------------------------------------------
 DROP FUNCTION IF EXISTS public.get_sale_order_summary;
 
 CREATE FUNCTION public.get_sale_order_summary(
-    p_start_date DATE    DEFAULT NULL,
-    p_end_date   DATE    DEFAULT NULL,
-    p_status     VARCHAR DEFAULT NULL
+    p_start_date   DATE    DEFAULT NULL,
+    p_end_date     DATE    DEFAULT NULL,
+    p_status       VARCHAR DEFAULT NULL,
+    p_product_type VARCHAR DEFAULT NULL,
+    p_gender       CHAR(1) DEFAULT NULL
 )
 RETURNS TABLE (
     order_id       INTEGER,
@@ -53,6 +62,15 @@ BEGIN
         RAISE EXCEPTION 'Status must be COMPLETED, PACKING or CANCELLED.' USING ERRCODE = '22023';
     END IF;
 
+    IF p_gender IS NOT NULL AND p_gender NOT IN ('M', 'F') THEN
+        RAISE EXCEPTION 'Gender must be M or F.' USING ERRCODE = '22023';
+    END IF;
+
+    IF p_product_type IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM public.product pr WHERE pr.product_type = p_product_type) THEN
+        RAISE EXCEPTION 'Unknown product category.' USING ERRCODE = '22023';
+    END IF;
+
     RETURN QUERY
     SELECT so.id,
            so.order_datetime,
@@ -71,6 +89,8 @@ BEGIN
      WHERE (p_start_date IS NULL OR so.order_datetime >= p_start_date)
        AND (p_end_date   IS NULL OR so.order_datetime <  p_end_date + 1)  -- whole end day
        AND (p_status     IS NULL OR so.status = p_status)
+       AND (p_product_type IS NULL OR p.product_type = p_product_type)
+       AND (p_gender       IS NULL OR m.gender = p_gender)
      ORDER BY so.order_datetime DESC, so.id, i.id;
 END;
 $$;
