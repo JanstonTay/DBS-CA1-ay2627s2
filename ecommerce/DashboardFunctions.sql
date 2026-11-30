@@ -15,11 +15,14 @@ BEGIN;
 --   * p_status: COMPLETED, PACKING or CANCELLED
 --   * p_product_type: product category, e.g. 'Insulated Bottle'
 --   * p_gender: the customer's gender, M or F
+--   * p_age_group: Under 18, 18-24, 25-34, 35-44 or 45+
+--     (the customer's age on the order date)
 -- Rules:
 --   * the start date cannot be after the end date
 --   * the status must be one of the three above
 --   * the gender must be M or F
 --   * the category must belong to at least one product
+--   * the age group must be one of the five above
 --   * an order with no items still shows (quantity 0, total 0),
 --     so it is not lost from the order count
 --   * with a category chosen, orders with no items drop out
@@ -27,6 +30,7 @@ BEGIN;
 -- Newest orders first.
 -- Usage: SELECT * FROM get_sale_order_summary('2025-01-01', '2025-03-31', 'COMPLETED');
 --        SELECT * FROM get_sale_order_summary(NULL, NULL, NULL, 'Insulated Bottle', 'F');
+--        SELECT * FROM get_sale_order_summary(p_age_group => '25-34');
 --        SELECT * FROM get_sale_order_summary();   -- everything
 -- --------------------------------------------
 DROP FUNCTION IF EXISTS public.get_sale_order_summary;
@@ -36,7 +40,8 @@ CREATE FUNCTION public.get_sale_order_summary(
     p_end_date     DATE    DEFAULT NULL,
     p_status       VARCHAR DEFAULT NULL,
     p_product_type VARCHAR DEFAULT NULL,
-    p_gender       CHAR(1) DEFAULT NULL
+    p_gender       CHAR(1) DEFAULT NULL,
+    p_age_group    VARCHAR DEFAULT NULL
 )
 RETURNS TABLE (
     order_id       INTEGER,
@@ -71,6 +76,10 @@ BEGIN
         RAISE EXCEPTION 'Unknown product category.' USING ERRCODE = '22023';
     END IF;
 
+    IF p_age_group IS NOT NULL AND p_age_group NOT IN ('Under 18', '18-24', '25-34', '35-44', '45+') THEN
+        RAISE EXCEPTION 'Age group must be Under 18, 18-24, 25-34, 35-44 or 45+.' USING ERRCODE = '22023';
+    END IF;
+
     RETURN QUERY
     SELECT so.id,
            so.order_datetime,
@@ -86,11 +95,17 @@ BEGIN
       JOIN public.member m            ON m.id = so.member_id
       LEFT JOIN public.sale_order_item i ON i.sale_order_id = so.id  -- keeps orders with no items
       LEFT JOIN public.product p      ON p.id = i.product_id
+     CROSS JOIN LATERAL (SELECT date_part('year', age(so.order_datetime::date, m.dob))::int AS age) a
      WHERE (p_start_date IS NULL OR so.order_datetime >= p_start_date)
        AND (p_end_date   IS NULL OR so.order_datetime <  p_end_date + 1)  -- whole end day
        AND (p_status     IS NULL OR so.status = p_status)
        AND (p_product_type IS NULL OR p.product_type = p_product_type)
        AND (p_gender       IS NULL OR m.gender = p_gender)
+       AND (p_age_group    IS NULL OR p_age_group = CASE WHEN a.age < 18 THEN 'Under 18'
+                                                         WHEN a.age < 25 THEN '18-24'
+                                                         WHEN a.age < 35 THEN '25-34'
+                                                         WHEN a.age < 45 THEN '35-44'
+                                                         ELSE '45+' END)
      ORDER BY so.order_datetime DESC, so.id, i.id;
 END;
 $$;
