@@ -1,5 +1,5 @@
 -- ============================================
--- CA1: ADMIN DASHBOARD FUNCTION
+-- CA1: ADMIN DASHBOARD FUNCTIONS
 -- Reads the 5 existing tables only; no new tables are needed
 -- because every figure is worked out when the admin searches.
 -- Same error codes as the other procedure files:
@@ -107,6 +107,54 @@ BEGIN
                                                          WHEN a.age < 45 THEN '35-44'
                                                          ELSE '45+' END)
      ORDER BY so.order_datetime DESC, so.id, i.id;
+END;
+$$;
+
+-- --------------------------------------------
+-- get_sale_group_summary: totals per product or per category
+-- p_group_by: 'product' or 'category' (required)
+-- The other six filters are the same as get_sale_order_summary,
+-- which this reads from, so they share the same rules and errors.
+-- Orders with no items are left out (they have no product).
+-- Highest revenue first.
+-- Usage: SELECT * FROM get_sale_group_summary('category');
+--        SELECT * FROM get_sale_group_summary('product', '2025-01-01', '2025-03-31');
+-- --------------------------------------------
+DROP FUNCTION IF EXISTS public.get_sale_group_summary;
+
+CREATE FUNCTION public.get_sale_group_summary(
+    p_group_by     VARCHAR,
+    p_start_date   DATE    DEFAULT NULL,
+    p_end_date     DATE    DEFAULT NULL,
+    p_status       VARCHAR DEFAULT NULL,
+    p_product_type VARCHAR DEFAULT NULL,
+    p_gender       CHAR(1) DEFAULT NULL,
+    p_age_group    VARCHAR DEFAULT NULL
+)
+RETURNS TABLE (
+    group_name     VARCHAR,
+    order_count    BIGINT,
+    total_quantity NUMERIC,
+    total_revenue  NUMERIC
+)
+LANGUAGE plpgsql
+STABLE
+AS $$
+BEGIN
+    IF p_group_by IS NULL OR p_group_by NOT IN ('product', 'category') THEN
+        RAISE EXCEPTION 'Group by must be product or category.' USING ERRCODE = '22023';
+    END IF;
+
+    RETURN QUERY
+    SELECT CASE p_group_by WHEN 'product' THEN s.product_name ELSE s.product_type END,
+           count(DISTINCT s.order_id),
+           sum(s.quantity),
+           sum(s.total_amount)
+      FROM public.get_sale_order_summary(p_start_date, p_end_date, p_status,
+                                         p_product_type, p_gender, p_age_group) s
+     WHERE s.product_name IS NOT NULL  -- skips orders with no items
+     GROUP BY 1
+     ORDER BY 4 DESC, 1;
 END;
 $$;
 
