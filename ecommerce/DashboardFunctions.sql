@@ -111,14 +111,17 @@ END;
 $$;
 
 -- --------------------------------------------
--- get_sale_group_summary: totals per product or per category
--- p_group_by: 'product' or 'category' (required)
+-- get_sale_group_summary: totals per product, per category or per member (customer)
+-- p_group_by: 'product', 'category' or 'member' (required)
 -- The other six filters are the same as get_sale_order_summary,
 -- which this reads from, so they share the same rules and errors.
--- Orders with no items are left out (they have no product).
+-- Orders with no items are left out (they have no product), except
+-- the member view keeps them (a member did place them), so its order
+-- counts match the order list.
 -- Highest revenue first.
 -- Usage: SELECT * FROM get_sale_group_summary('category');
 --        SELECT * FROM get_sale_group_summary('product', '2025-01-01', '2025-03-31');
+--        SELECT * FROM get_sale_group_summary('member');
 -- --------------------------------------------
 DROP FUNCTION IF EXISTS public.get_sale_group_summary;
 
@@ -141,18 +144,20 @@ LANGUAGE plpgsql
 STABLE
 AS $$
 BEGIN
-    IF p_group_by IS NULL OR p_group_by NOT IN ('product', 'category') THEN
-        RAISE EXCEPTION 'Group by must be product or category.' USING ERRCODE = '22023';
+    IF p_group_by IS NULL OR p_group_by NOT IN ('product', 'category', 'member') THEN
+        RAISE EXCEPTION 'Group by must be product, category or member.' USING ERRCODE = '22023';
     END IF;
 
     RETURN QUERY
-    SELECT CASE p_group_by WHEN 'product' THEN s.product_name ELSE s.product_type END,
+    SELECT CASE p_group_by WHEN 'product' THEN s.product_name
+                           WHEN 'category' THEN s.product_type
+                           ELSE s.customer_name END,
            count(DISTINCT s.order_id),
            sum(s.quantity),
            sum(s.total_amount)
       FROM public.get_sale_order_summary(p_start_date, p_end_date, p_status,
                                          p_product_type, p_gender, p_age_group) s
-     WHERE s.product_name IS NOT NULL  -- skips orders with no items
+     WHERE p_group_by = 'member' OR s.product_name IS NOT NULL  -- product/category views skip orders with no items
      GROUP BY 1
      ORDER BY 4 DESC, 1;
 END;
