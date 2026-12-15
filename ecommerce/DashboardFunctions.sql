@@ -120,10 +120,14 @@ $$;
 -- their order counts match the order list.
 -- growth_pct (month view only): revenue change on the month before, in %,
 -- worked out with LAG(); NULL for the first month.
--- Months oldest first; the other views highest revenue first.
+-- p_sort_by: 'revenue', 'orders', 'quantity' (highest first) or 'name' (A-Z /
+--   oldest month first). Default: 'name' for months, 'revenue' otherwise.
+-- rank_no: RANK() on the sort figure (revenue when sorting by name);
+--   ties share a rank.
+-- p_top_n: keep only rank_no <= N (ties at the cut-off are kept). Must be >= 1.
 -- Usage: SELECT * FROM get_sale_group_summary('category');
 --        SELECT * FROM get_sale_group_summary('product', '2025-01-01', '2025-03-31');
---        SELECT * FROM get_sale_group_summary('member');
+--        SELECT * FROM get_sale_group_summary('member', p_sort_by => 'orders', p_top_n => 5);
 --        SELECT * FROM get_sale_group_summary('month');
 -- --------------------------------------------
 DROP FUNCTION IF EXISTS public.get_sale_group_summary;
@@ -135,9 +139,12 @@ CREATE FUNCTION public.get_sale_group_summary(
     p_status       VARCHAR DEFAULT NULL,
     p_product_type VARCHAR DEFAULT NULL,
     p_gender       CHAR(1) DEFAULT NULL,
-    p_age_group    VARCHAR DEFAULT NULL
+    p_age_group    VARCHAR DEFAULT NULL,
+    p_sort_by      VARCHAR DEFAULT NULL,
+    p_top_n        INTEGER DEFAULT NULL
 )
 RETURNS TABLE (
+    rank_no        BIGINT,
     group_name     VARCHAR,
     order_count    BIGINT,
     total_quantity NUMERIC,
@@ -147,9 +154,19 @@ RETURNS TABLE (
 LANGUAGE plpgsql
 STABLE
 AS $$
+DECLARE
+    v_sort VARCHAR := COALESCE(p_sort_by, CASE WHEN p_group_by = 'month' THEN 'name' ELSE 'revenue' END);
 BEGIN
     IF p_group_by IS NULL OR p_group_by NOT IN ('product', 'category', 'member', 'month') THEN
         RAISE EXCEPTION 'Group by must be product, category, member or month.' USING ERRCODE = '22023';
+    END IF;
+
+    IF v_sort NOT IN ('revenue', 'orders', 'quantity', 'name') THEN
+        RAISE EXCEPTION 'Sort by must be revenue, orders, quantity or name.' USING ERRCODE = '22023';
+    END IF;
+
+    IF p_top_n < 1 THEN
+        RAISE EXCEPTION 'Top N must be at least 1.' USING ERRCODE = '22023';
     END IF;
 
     RETURN QUERY
@@ -165,14 +182,21 @@ BEGIN
                                              p_product_type, p_gender, p_age_group) s
          WHERE p_group_by IN ('member', 'month') OR s.product_name IS NOT NULL  -- product/category views skip orders with no items
          GROUP BY 1
+    ), r AS (  -- growth and rank are worked out before Top N cuts any rows
+        SELECT g.*,
+               CASE WHEN p_group_by = 'month' THEN
+                    round((g.revenue - lag(g.revenue) OVER (ORDER BY g.grp)) * 100
+                          / NULLIF(lag(g.revenue) OVER (ORDER BY g.grp), 0), 1)
+               END AS growth,
+               rank() OVER (ORDER BY CASE v_sort WHEN 'orders'   THEN g.orders
+                                                 WHEN 'quantity' THEN g.qty
+                                                 ELSE g.revenue END DESC) AS rnk
+          FROM g
     )
-    SELECT g.grp, g.orders, g.qty, g.revenue,
-           CASE WHEN p_group_by = 'month' THEN
-                round((g.revenue - lag(g.revenue) OVER (ORDER BY g.grp)) * 100
-                      / NULLIF(lag(g.revenue) OVER (ORDER BY g.grp), 0), 1)
-           END
-      FROM g
-     ORDER BY CASE WHEN p_group_by = 'month' THEN g.grp END, g.revenue DESC, g.grp;
+    SELECT r.rnk, r.grp, r.orders, r.qty, r.revenue, r.growth
+      FROM r
+     WHERE p_top_n IS NULL OR r.rnk <= p_top_n
+     ORDER BY CASE WHEN v_sort = 'name' THEN r.grp END, r.rnk, r.grp;
 END;
 $$;
 
