@@ -200,4 +200,57 @@ BEGIN
 END;
 $$;
 
+-- --------------------------------------------
+-- get_sale_rollup_summary: sales per product with a subtotal per category
+-- and a grand total, in one result, using GROUP BY ROLLUP
+-- The six filters are the same as get_sale_order_summary, which this
+-- reads from, so they share the same rules and errors.
+-- Orders with no items are left out (they have no category).
+-- row_type, from GROUPING(): 'Product', 'Category subtotal' or 'Grand total'.
+-- Order: categories A-Z, products highest revenue first, then the
+-- category's subtotal; the grand total comes last.
+-- Usage: SELECT * FROM get_sale_rollup_summary();
+--        SELECT * FROM get_sale_rollup_summary('2025-01-01', '2025-03-31', 'COMPLETED');
+--        SELECT * FROM get_sale_rollup_summary(p_product_type => 'Insulated Bottle');
+-- --------------------------------------------
+DROP FUNCTION IF EXISTS public.get_sale_rollup_summary;
+
+CREATE FUNCTION public.get_sale_rollup_summary(
+    p_start_date   DATE    DEFAULT NULL,
+    p_end_date     DATE    DEFAULT NULL,
+    p_status       VARCHAR DEFAULT NULL,
+    p_product_type VARCHAR DEFAULT NULL,
+    p_gender       CHAR(1) DEFAULT NULL,
+    p_age_group    VARCHAR DEFAULT NULL
+)
+RETURNS TABLE (
+    row_type       VARCHAR,
+    category       VARCHAR,
+    product_name   VARCHAR,
+    order_count    BIGINT,
+    total_quantity NUMERIC,
+    total_revenue  NUMERIC
+)
+LANGUAGE plpgsql
+STABLE
+AS $$
+BEGIN
+    RETURN QUERY
+    SELECT (CASE WHEN GROUPING(s.product_type) = 1 THEN 'Grand total'
+                 WHEN GROUPING(s.product_name) = 1 THEN 'Category subtotal'
+                 ELSE 'Product' END)::VARCHAR,
+           (CASE WHEN GROUPING(s.product_type) = 1 THEN 'All categories' ELSE s.product_type END)::VARCHAR,
+           (CASE WHEN GROUPING(s.product_name) = 1 THEN 'All products' ELSE s.product_name END)::VARCHAR,
+           count(DISTINCT s.order_id),
+           sum(s.quantity),
+           sum(s.total_amount)
+      FROM public.get_sale_order_summary(p_start_date, p_end_date, p_status,
+                                         p_product_type, p_gender, p_age_group) s
+     WHERE s.product_name IS NOT NULL  -- orders with no items have no category
+     GROUP BY ROLLUP (s.product_type, s.product_name)
+     ORDER BY GROUPING(s.product_type), s.product_type,
+              GROUPING(s.product_name), sum(s.total_amount) DESC, s.product_name;
+END;
+$$;
+
 COMMIT;
