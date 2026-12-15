@@ -111,17 +111,20 @@ END;
 $$;
 
 -- --------------------------------------------
--- get_sale_group_summary: totals per product, per category or per member (customer)
--- p_group_by: 'product', 'category' or 'member' (required)
+-- get_sale_group_summary: totals per product, category, member (customer) or month
+-- p_group_by: 'product', 'category', 'member' or 'month' (required)
 -- The other six filters are the same as get_sale_order_summary,
 -- which this reads from, so they share the same rules and errors.
 -- Orders with no items are left out (they have no product), except
--- the member view keeps them (a member did place them), so its order
--- counts match the order list.
--- Highest revenue first.
+-- the member and month views keep them (they are still orders), so
+-- their order counts match the order list.
+-- growth_pct (month view only): revenue change on the month before, in %,
+-- worked out with LAG(); NULL for the first month.
+-- Months oldest first; the other views highest revenue first.
 -- Usage: SELECT * FROM get_sale_group_summary('category');
 --        SELECT * FROM get_sale_group_summary('product', '2025-01-01', '2025-03-31');
 --        SELECT * FROM get_sale_group_summary('member');
+--        SELECT * FROM get_sale_group_summary('month');
 -- --------------------------------------------
 DROP FUNCTION IF EXISTS public.get_sale_group_summary;
 
@@ -138,28 +141,38 @@ RETURNS TABLE (
     group_name     VARCHAR,
     order_count    BIGINT,
     total_quantity NUMERIC,
-    total_revenue  NUMERIC
+    total_revenue  NUMERIC,
+    growth_pct     NUMERIC
 )
 LANGUAGE plpgsql
 STABLE
 AS $$
 BEGIN
-    IF p_group_by IS NULL OR p_group_by NOT IN ('product', 'category', 'member') THEN
-        RAISE EXCEPTION 'Group by must be product, category or member.' USING ERRCODE = '22023';
+    IF p_group_by IS NULL OR p_group_by NOT IN ('product', 'category', 'member', 'month') THEN
+        RAISE EXCEPTION 'Group by must be product, category, member or month.' USING ERRCODE = '22023';
     END IF;
 
     RETURN QUERY
-    SELECT CASE p_group_by WHEN 'product' THEN s.product_name
-                           WHEN 'category' THEN s.product_type
-                           ELSE s.customer_name END,
-           count(DISTINCT s.order_id),
-           sum(s.quantity),
-           sum(s.total_amount)
-      FROM public.get_sale_order_summary(p_start_date, p_end_date, p_status,
-                                         p_product_type, p_gender, p_age_group) s
-     WHERE p_group_by = 'member' OR s.product_name IS NOT NULL  -- product/category views skip orders with no items
-     GROUP BY 1
-     ORDER BY 4 DESC, 1;
+    WITH g AS (
+        SELECT (CASE p_group_by WHEN 'product'  THEN s.product_name
+                                WHEN 'category' THEN s.product_type
+                                WHEN 'member'   THEN s.customer_name
+                                ELSE to_char(s.order_datetime, 'YYYY-MM') END)::VARCHAR AS grp,
+               count(DISTINCT s.order_id) AS orders,
+               sum(s.quantity)            AS qty,
+               sum(s.total_amount)        AS revenue
+          FROM public.get_sale_order_summary(p_start_date, p_end_date, p_status,
+                                             p_product_type, p_gender, p_age_group) s
+         WHERE p_group_by IN ('member', 'month') OR s.product_name IS NOT NULL  -- product/category views skip orders with no items
+         GROUP BY 1
+    )
+    SELECT g.grp, g.orders, g.qty, g.revenue,
+           CASE WHEN p_group_by = 'month' THEN
+                round((g.revenue - lag(g.revenue) OVER (ORDER BY g.grp)) * 100
+                      / NULLIF(lag(g.revenue) OVER (ORDER BY g.grp), 0), 1)
+           END
+      FROM g
+     ORDER BY CASE WHEN p_group_by = 'month' THEN g.grp END, g.revenue DESC, g.grp;
 END;
 $$;
 
