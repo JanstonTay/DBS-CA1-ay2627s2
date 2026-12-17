@@ -14,18 +14,36 @@ document.addEventListener("DOMContentLoaded", () => {
   const username = localStorage.getItem("username") || "Admin";
   document.getElementById("navUsername").textContent = username;
 
-  // Set default date range: last 6 months to today
-  const today = new Date();
-  const sixMonthsAgo = new Date();
-  sixMonthsAgo.setMonth(today.getMonth() - 6);
-
-  document.getElementById("endDate").value = formatDate(today);
-  document.getElementById("startDate").value = formatDate(sixMonthsAgo);
+  setDefaultDates();
 });
 
-function formatDate(date) {
-  return date.toISOString().split("T")[0];
+// Default range: from the start of all orders (blank) up to today.
+// "Last 6 months" left the table empty, as the sample orders are from 2025.
+function setDefaultDates() {
+  document.getElementById("startDate").value = "";
+  document.getElementById("endDate").value = formatDate(new Date());
 }
+
+// Local date as YYYY-MM-DD (toISOString uses UTC, which can be a day behind in Singapore).
+function formatDate(date) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+// Escape text before putting it into the table's HTML.
+function esc(v) {
+  return String(v ?? "–").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+const money = (v) => (v == null ? "–" : `S$${Number(v).toFixed(2)}`);
+
+// Sort options from the Sort By box (the database returns newest first).
+const sorters = {
+  order_date: (a, b) => new Date(b.orderDatetime) - new Date(a.orderDatetime),
+  total_amount: (a, b) => Number(b.totalAmount) - Number(a.totalAmount),
+  customer_name: (a, b) => a.customerName.localeCompare(b.customerName),
+  status: (a, b) => a.status.localeCompare(b.status),
+};
 
 // =============================================================
 // TODO: Implement this function to load the sales order summary
@@ -36,7 +54,37 @@ function formatDate(date) {
 // 4. Update the stat cards with the summary data
 // =============================================================
 async function loadSummary() {
-// TODO: Students to implement this function  
+  const msgEl = document.getElementById("message");
+  const get = (id) => document.getElementById(id).value;
+  const filters = {
+    startDate: get("startDate"),
+    endDate: get("endDate"),
+    productType: get("productCategory"),
+    gender: get("genderFilter"),
+    status: get("statusFilter"),
+  };
+  msgEl.className = "message hidden";
+
+  // Only send filters that were filled in; the database checks the values.
+  const params = new URLSearchParams(Object.entries(filters).filter(([, v]) => v));
+  document.getElementById("resultCount").textContent = "Loading...";
+
+  try {
+    const res = await fetch(`/api/admin/dashboard/salesOrderSummary?${params}`, {
+      headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      clearTable();
+      return showMessage(msgEl, data.message || "Failed to load data.", "error");
+    }
+    const rows = data.data.sort(sorters[get("sortBy")]);
+    renderTable(rows);
+    updateStatCards(rows);
+  } catch (err) {
+    clearTable();
+    showMessage(msgEl, "Cannot reach the server. Please try again.", "error");
+  }
 }
 
 // =============================================================
@@ -47,7 +95,31 @@ async function loadSummary() {
 // 3. Dispaly the rows in the table body
 // =============================================================
 function renderTable(rows) {
-// TODO: Students to implement this function
+  const tbody = document.getElementById("summaryTableBody");
+  document.getElementById("resultCount").textContent =
+    `${rows.length} record${rows.length === 1 ? "" : "s"} found`;
+
+  if (rows.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="10" class="table-placeholder">
+      <div class="placeholder-content"><div class="placeholder-icon">🔍</div>
+      <p>No orders match these filters.</p></div></td></tr>`;
+    return;
+  }
+
+  const genders = { M: "Male", F: "Female" };
+  tbody.innerHTML = rows.map((r) => `
+    <tr>
+      <td><strong>#${r.orderId}</strong></td>
+      <td>${new Date(r.orderDatetime).toLocaleDateString("en-SG", { day: "2-digit", month: "short", year: "numeric" })}</td>
+      <td>${esc(r.customerName)}</td>
+      <td>${genders[r.gender] || "–"}</td>
+      <td>${esc(r.productName)}</td>
+      <td>${esc(r.productType)}</td>
+      <td>${r.quantity}</td>
+      <td>${money(r.unitPrice)}</td>
+      <td><strong>${money(r.totalAmount)}</strong></td>
+      <td><span class="status-badge status-${esc(r.status).toLowerCase()}">${esc(r.status)}</span></td>
+    </tr>`).join("");
 }
 
 // =============================================================
@@ -84,12 +156,7 @@ function clearTable() {
 }
 
 function resetFilters() {
-  const today = new Date();
-  const sixMonthsAgo = new Date();
-  sixMonthsAgo.setMonth(today.getMonth() - 6);
-
-  document.getElementById("startDate").value = formatDate(sixMonthsAgo);
-  document.getElementById("endDate").value = formatDate(today);
+  setDefaultDates();
   document.getElementById("productCategory").value = "";
   document.getElementById("sortBy").value = "order_date";
   document.getElementById("genderFilter").value = "";
