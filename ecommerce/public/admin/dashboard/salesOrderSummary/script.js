@@ -130,8 +130,18 @@ function renderTable(rows) {
 //    and average order value 
 // 3. Display the values in the stat cards
 // =============================================================
+// Rows are order items, so orders and customers are counted once each.
+// Cancelled orders are left out of revenue and the average.
 function updateStatCards(rows) {
-// TODO: Students to implement this function
+  const count = (list, key) => new Set(list.map((r) => r[key])).size;
+  const paid = rows.filter((r) => r.status !== "CANCELLED");
+  const revenue = paid.reduce((sum, r) => sum + Number(r.totalAmount), 0);
+  const paidOrders = count(paid, "orderId");
+
+  document.getElementById("statTotalOrders").textContent = count(rows, "orderId");
+  document.getElementById("statTotalRevenue").textContent = money(revenue);
+  document.getElementById("statTotalCustomers").textContent = count(rows, "customerName");
+  document.getElementById("statAvgOrder").textContent = paidOrders ? money(revenue / paidOrders) : "–";
 }
 
 function clearTable() {
