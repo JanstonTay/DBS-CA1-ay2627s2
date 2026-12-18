@@ -229,6 +229,65 @@
         </div>
       </div>
 
+      <!-- Group Summary: totals per product, category, member or month (uses the filters above) -->
+      <div class="filter-panel">
+        <div class="filter-panel-header">
+          <h2 class="filter-panel-title"><span>🏆</span> Group Summary</h2>
+        </div>
+        <div class="filter-grid">
+          <div class="filter-group">
+            <label class="filter-label" for="groupBy">Group By</label>
+            <select id="groupBy" class="filter-input">
+              <option value="product">Product</option>
+              <option value="category">Category</option>
+              <option value="member">Member</option>
+              <option value="month">Month</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label class="filter-label" for="groupSort">Rank By</label>
+            <select id="groupSort" class="filter-input">
+              <option value="">Default</option>
+              <option value="revenue">Revenue</option>
+              <option value="orders">Orders</option>
+              <option value="quantity">Quantity</option>
+              <option value="name">Name (A–Z)</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label class="filter-label" for="topN">Top N (blank = all)</label>
+            <input type="number" id="topN" class="filter-input" min="1" placeholder="All" />
+          </div>
+        </div>
+        <div class="filter-actions">
+          <button class="btn-search" onclick="loadGroupSummary()">📊 Show Groups</button>
+        </div>
+      </div>
+
+      <div id="groupMessage" class="message hidden"></div>
+
+      <div class="table-panel">
+        <div class="table-panel-header">
+          <h2 class="table-panel-title">📊 Groups</h2>
+          <span class="table-count" id="groupCount">No data loaded</span>
+        </div>
+        <div class="table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Rank</th>
+                <th id="groupNameHead">Group</th>
+                <th>Orders</th>
+                <th>Qty</th>
+                <th>Revenue</th>
+                <th>Growth</th>
+              </tr>
+            </thead>
+            <tbody id="groupTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
     </main>
   </div>
 

@@ -53,20 +53,26 @@ const sorters = {
 // 3. Display the results in the table 
 // 4. Update the stat cards with the summary data
 // =============================================================
-async function loadSummary() {
-  const msgEl = document.getElementById("message");
-  const get = (id) => document.getElementById(id).value;
+const get = (id) => document.getElementById(id).value;
+
+// Query string from the filter form plus any extra values.
+// Only filled-in values are sent; the database checks them.
+function filterParams(extra = {}) {
   const filters = {
     startDate: get("startDate"),
     endDate: get("endDate"),
     productType: get("productCategory"),
     gender: get("genderFilter"),
     status: get("statusFilter"),
+    ...extra,
   };
-  msgEl.className = "message hidden";
+  return new URLSearchParams(Object.entries(filters).filter(([, v]) => v));
+}
 
-  // Only send filters that were filled in; the database checks the values.
-  const params = new URLSearchParams(Object.entries(filters).filter(([, v]) => v));
+async function loadSummary() {
+  const msgEl = document.getElementById("message");
+  msgEl.className = "message hidden";
+  const params = filterParams();
   document.getElementById("resultCount").textContent = "Loading...";
 
   try {
@@ -142,6 +148,52 @@ function updateStatCards(rows) {
   document.getElementById("statTotalRevenue").textContent = money(revenue);
   document.getElementById("statTotalCustomers").textContent = count(rows, "customerName");
   document.getElementById("statAvgOrder").textContent = paidOrders ? money(revenue / paidOrders) : "–";
+}
+
+// Group Summary: totals per product, category, member or month, ranked by the
+// database (get_sale_group_summary). Ties share a rank, so Top N can show more rows.
+async function loadGroupSummary() {
+  const msgEl = document.getElementById("groupMessage");
+  const countEl = document.getElementById("groupCount");
+  const tbody = document.getElementById("groupTableBody");
+  const groupBy = get("groupBy");
+  msgEl.className = "message hidden";
+  countEl.textContent = "Loading...";
+
+  try {
+    const params = filterParams({ groupBy, sortBy: get("groupSort"), topN: get("topN") });
+    const res = await fetch(`/api/admin/dashboard/salesGroupSummary?${params}`, {
+      headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      tbody.innerHTML = "";
+      countEl.textContent = "No data loaded";
+      return showMessage(msgEl, data.message || "Failed to load data.", "error");
+    }
+
+    const rows = data.data;
+    const select = document.getElementById("groupBy");
+    document.getElementById("groupNameHead").textContent = select.options[select.selectedIndex].text;
+    countEl.textContent = `${rows.length} group${rows.length === 1 ? "" : "s"}`;
+    // Growth is only worked out per month (change from the month before).
+    const growth = (g) => (g == null ? "–" : `${g > 0 ? "+" : ""}${g}%`);
+    tbody.innerHTML = rows.length
+      ? rows.map((r) => `
+        <tr>
+          <td><strong>#${r.rankNo}</strong></td>
+          <td>${esc(r.groupName)}</td>
+          <td>${r.orderCount}</td>
+          <td>${r.totalQuantity}</td>
+          <td><strong>${money(r.totalRevenue)}</strong></td>
+          <td>${growth(r.growthPct)}</td>
+        </tr>`).join("")
+      : `<tr><td colspan="6" class="table-placeholder">No orders match these filters.</td></tr>`;
+  } catch (err) {
+    tbody.innerHTML = "";
+    countEl.textContent = "No data loaded";
+    showMessage(msgEl, "Cannot reach the server. Please try again.", "error");
+  }
 }
 
 function clearTable() {
