@@ -236,7 +236,30 @@ function resetFilters() {
 // 3. Trigger a file download
 // =============================================================
 function exportCSV() {
-// Optional: Students to implement this function 
+  const table = document.getElementById("summaryTable");
+  const msgEl = document.getElementById("message");
+  // Data rows only: the placeholder row ("click Search" / "no orders") is skipped.
+  const body = [...table.tBodies[0].rows].filter((tr) => !tr.querySelector(".table-placeholder"));
+  if (body.length === 0) {
+    return showMessage(msgEl, "No data to export. Please search first.", "error");
+  }
+
+  // Quote every cell; a leading = + - @ gets a ' so Excel will not run it as a formula.
+  const cell = (td) => {
+    const text = td.textContent.trim().replace(/^[=+\-@]/, "'$&");
+    return `"${text.replace(/"/g, '""')}"`;
+  };
+  const csv = [table.tHead.rows[0], ...body]
+    .map((tr) => [...tr.cells].map(cell).join(","))
+    .join("\r\n");
+
+  // The BOM makes Excel read the file as UTF-8 (for "S$" and "–").
+  const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `sales_order_summary_${formatDate(new Date())}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 function showMessage(el, msg, type) {
