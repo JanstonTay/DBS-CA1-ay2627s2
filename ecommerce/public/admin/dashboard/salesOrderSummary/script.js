@@ -157,6 +157,8 @@ async function loadGroupSummary() {
   const countEl = document.getElementById("groupCount");
   const tbody = document.getElementById("groupTableBody");
   const groupBy = get("groupBy");
+  const select = document.getElementById("groupBy");
+  document.getElementById("groupNameHead").textContent = select.options[select.selectedIndex].text;
   msgEl.className = "message hidden";
   countEl.textContent = "Loading...";
 
@@ -173,8 +175,6 @@ async function loadGroupSummary() {
     }
 
     const rows = data.data;
-    const select = document.getElementById("groupBy");
-    document.getElementById("groupNameHead").textContent = select.options[select.selectedIndex].text;
     countEl.textContent = `${rows.length} group${rows.length === 1 ? "" : "s"}`;
     // Growth is only worked out per month (change from the month before).
     const growth = (g) => (g == null ? "–" : `${g > 0 ? "+" : ""}${g}%`);
