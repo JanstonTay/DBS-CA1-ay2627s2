@@ -70,7 +70,7 @@ function reviewBlock(r, comments) {
         <textarea id="commentText-${r.id}" rows="2" placeholder="${reply ? "Write a reply…" : "Add a comment…"}"></textarea>
         <div class="comment-form-foot">
           <span>${reply ? `Replying to ${escapeHtml(reply.username)} · <button class="link-btn" onclick="startReply(${r.id}, null)">Cancel</button>` : ""}</span>
-          <button class="btn-review" onclick="createComment(${r.id})">${reply ? "Reply" : "Comment"}</button>
+          <button class="btn-review" onclick="postComment(${r.id})">${reply ? "Reply" : "Comment"}</button>
         </div>
       </div>
     </div>`;
@@ -82,7 +82,9 @@ async function startReply(reviewId, commentId) {
   document.getElementById(`commentText-${reviewId}`).focus();
 }
 
-async function createComment(reviewId) {
+// Not called createComment: inside an onclick="" the browser finds
+// document.createComment first, so the button would never reach this.
+async function postComment(reviewId) {
   const commentText = document.getElementById(`commentText-${reviewId}`).value;
   const data = await api("/api/comment/create", "POST", {
     reviewId,
