@@ -61,10 +61,16 @@ function reviewBlock(r, comments) {
   return `
     <div class="review-block">
       <div class="review-head">
-        <span><strong>${escapeHtml(r.memberUsername)}</strong> · ${new Date(r.updatedAt).toLocaleDateString("en-SG")}</span>
+        <strong>${escapeHtml(r.memberUsername)}</strong>
         <span class="stars">${"★".repeat(r.rating)}${"☆".repeat(5 - r.rating)}</span>
       </div>
       <p class="review-body">${escapeHtml(r.reviewText)}</p>
+      <div class="review-foot">
+        <span>Last Updated: ${new Date(r.updatedAt).toLocaleString("en-SG")}</span>
+        ${r.isMine
+          ? `<span>👍 ${r.helpfulCount} helpful</span>`
+          : `<button class="btn-vote ${r.hasVoted ? "voted" : ""}" onclick="voteHelpful(${r.id}, this)">👍 Helpful (${r.helpfulCount})</button>`}
+      </div>
       ${comments.map(comment).join("")}
       <div class="comment-form">
         <textarea id="commentText-${r.id}" rows="2" placeholder="${reply ? "Write a reply…" : "Add a comment…"}"></textarea>
@@ -74,6 +80,14 @@ function reviewBlock(r, comments) {
         </div>
       </div>
     </div>`;
+}
+
+// Add or remove a helpful vote. Only the button changes, so a comment being typed is kept.
+async function voteHelpful(reviewId, btn) {
+  const data = await api("/api/review/vote", "POST", { reviewId });
+  if (!data.success) return showPanelMessage(data.message, "error");
+  btn.textContent = `👍 Helpful (${data.helpfulCount})`;
+  btn.classList.toggle("voted", data.voted);
 }
 
 async function startReply(reviewId, commentId) {

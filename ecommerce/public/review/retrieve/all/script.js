@@ -65,9 +65,9 @@ function renderReviews() {
 }
 
 function reviewCard(r) {
-    let meta = `Posted ${formatDate(r.createdAt)}`;
+    let meta = `Last Updated: ${formatDateTime(r.updatedAt)}`;
     if (r.isEdited) {
-        meta += ` · Edited ${formatDate(r.updatedAt)}`;
+        meta += " · Edited";
     }
     return `
         <div class="review-card">
@@ -112,8 +112,8 @@ function stars(rating) {
     return html;
 }
 
-function formatDate(value) {
-    return new Date(value).toLocaleDateString("en-SG", { day: "numeric", month: "short", year: "numeric" });
+function formatDateTime(value) {
+    return new Date(value).toLocaleString("en-SG");
 }
 
 // Missing or expired login token: send the member back to the login page

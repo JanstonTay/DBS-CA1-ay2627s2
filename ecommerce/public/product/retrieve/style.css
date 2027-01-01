@@ -363,12 +363,15 @@ body {
 .review-head { display: flex; justify-content: space-between; font-size: 0.85rem; color: #666; }
 .review-head strong { color: #1a1a2e; }
 .stars { color: #f5a623; letter-spacing: 1px; }
-.review-body { margin: 8px 0 12px; white-space: pre-wrap; }
+.review-body { margin: 8px 0 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.review-foot { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-size: 0.78rem; color: #666; }
+.btn-vote { background: #fff; border: 1.5px solid #ddd; border-radius: 14px; padding: 4px 12px; font-size: 0.78rem; cursor: pointer; }
+.btn-vote.voted { background: #dbe7f3; border-color: #1b6ca8; color: #1b6ca8; }
 
 .comment { border-left: 2px solid #dbe7f3; padding: 6px 0 6px 12px; margin: 6px 0; font-size: 0.88rem; }
 .comment-meta { color: #888; font-size: 0.78rem; }
 .comment-meta strong { color: #333; }
-.comment-text { margin: 2px 0 4px; white-space: pre-wrap; }
+.comment-text { margin: 2px 0 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .comment.deleted .comment-text { color: #aaa; font-style: italic; }
 .author-badge { background: #1b6ca8; color: #fff; border-radius: 4px; padding: 1px 6px; font-size: 0.7rem; margin-left: 4px; }
 .link-btn { background: none; border: none; color: #1b6ca8; font-size: 0.78rem; cursor: pointer; padding: 0; margin-right: 10px; }
