@@ -179,6 +179,19 @@
             </select>
           </div>
 
+          <!-- Age Group: the customer's age on the order date -->
+          <div class="filter-group">
+            <label class="filter-label" for="ageGroupFilter">Age Group</label>
+            <select id="ageGroupFilter" class="filter-input">
+              <option value="">All Ages</option>
+              <option value="Under 18">Under 18</option>
+              <option value="18-24">18–24</option>
+              <option value="25-34">25–34</option>
+              <option value="35-44">35–44</option>
+              <option value="45+">45+</option>
+            </select>
+          </div>
+
         </div>
 
         <!-- Search Button -->
@@ -284,6 +297,31 @@
               </tr>
             </thead>
             <tbody id="groupTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Category Subtotals: get_sale_rollup_summary (uses the filters above) -->
+      <div id="rollupMessage" class="message hidden"></div>
+
+      <div class="table-panel">
+        <div class="table-panel-header">
+          <h2 class="table-panel-title">🧮 Category Subtotals</h2>
+          <span class="table-count" id="rollupCount">No data loaded</span>
+          <button class="btn-search" onclick="loadRollupSummary()">Show Subtotals</button>
+        </div>
+        <div class="table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Category</th>
+                <th>Product</th>
+                <th>Orders</th>
+                <th>Qty</th>
+                <th>Revenue</th>
+              </tr>
+            </thead>
+            <tbody id="rollupTableBody"></tbody>
           </table>
         </div>
       </div>

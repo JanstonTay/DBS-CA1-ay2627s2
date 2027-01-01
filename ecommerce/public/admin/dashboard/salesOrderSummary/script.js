@@ -56,6 +56,7 @@ function filterParams(extra = {}) {
     productType: get("productCategory"),
     gender: get("genderFilter"),
     status: get("statusFilter"),
+    ageGroup: get("ageGroupFilter"),
     ...extra,
   };
   return new URLSearchParams(Object.entries(filters).filter(([, v]) => v));
@@ -188,6 +189,48 @@ async function loadGroupSummary() {
   }
 }
 
+// Category Subtotals: sales per product, a subtotal per category and a grand
+// total, all worked out by the database (get_sale_rollup_summary).
+async function loadRollupSummary() {
+  const msgEl = document.getElementById("rollupMessage");
+  const countEl = document.getElementById("rollupCount");
+  const tbody = document.getElementById("rollupTableBody");
+  msgEl.className = "message hidden";
+  countEl.textContent = "Loading...";
+
+  try {
+    const res = await fetch(`/api/admin/dashboard/salesRollupSummary?${filterParams()}`, {
+      headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      tbody.innerHTML = "";
+      countEl.textContent = "No data loaded";
+      return showMessage(msgEl, data.message || "Failed to load data.", "error");
+    }
+
+    const rows = data.data;
+    const products = rows.filter((r) => r.rowType === "Product").length;
+    countEl.textContent = `${products} product${products === 1 ? "" : "s"}`;
+    // Subtotal and grand total rows are bold.
+    const cell = (r, text) => (r.rowType === "Product" ? text : `<strong>${text}</strong>`);
+    tbody.innerHTML = products
+      ? rows.map((r) => `
+        <tr>
+          <td>${cell(r, esc(r.category))}</td>
+          <td>${cell(r, r.rowType === "Product" ? esc(r.productName) : r.rowType)}</td>
+          <td>${cell(r, r.orderCount)}</td>
+          <td>${cell(r, r.totalQuantity)}</td>
+          <td>${cell(r, money(r.totalRevenue))}</td>
+        </tr>`).join("")
+      : `<tr><td colspan="5" class="table-placeholder">No orders match these filters.</td></tr>`;
+  } catch (err) {
+    tbody.innerHTML = "";
+    countEl.textContent = "No data loaded";
+    showMessage(msgEl, "Cannot reach the server. Please try again.", "error");
+  }
+}
+
 function clearTable() {
   const tbody = document.getElementById("summaryTableBody");
   const countEl = document.getElementById("resultCount");
@@ -215,6 +258,7 @@ function resetFilters() {
   document.getElementById("sortBy").value = "order_date";
   document.getElementById("genderFilter").value = "";
   document.getElementById("statusFilter").value = "";
+  document.getElementById("ageGroupFilter").value = "";
 
   clearTable();
   document.getElementById("message").className = "message hidden";
