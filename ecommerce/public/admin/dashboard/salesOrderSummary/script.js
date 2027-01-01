@@ -38,7 +38,7 @@ function esc(v) {
 const money = (v) => (v == null ? "–" : `S$${Number(v).toFixed(2)}`);
 
 // =============================================================
-// TODO: Implement this function to load the sales order summary
+// Load the sales order summary
 // This function should:
 // 1. Read the filter values from the form
 // 2. Send a GET request to the API endpoint with the filters
@@ -87,7 +87,7 @@ async function loadSummary() {
 }
 
 // =============================================================
-// TODO: Implement this function to render the table
+// Render the table
 // This function should:
 // 1. Accept an array of rows as a parameter
 // 2. Loop through the rows and generate HTML table rows
@@ -122,7 +122,7 @@ function renderTable(rows) {
 }
 
 // =============================================================
-// TODO: Implement this function to update the stat cards
+// Update the stat cards
 // This function should:
 // 1. Accept an array of rows as a parameter
 // 2. Calculate the total orders, total revenue, total customers
@@ -265,7 +265,7 @@ function resetFilters() {
 }
 
 // =============================================================
-// TODO: Implement this function to export the table as CSV
+// Export the table as CSV
 // This function should:
 // 1. Read the table rows from the HTML table
 // 2. Convert the rows to CSV format
