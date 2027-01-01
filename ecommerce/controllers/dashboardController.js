@@ -34,7 +34,7 @@ const readFilters = (q) => ({
 
 const salesOrderSummary = async (req, res) => {
   try {
-    const rows = await dashboardModel.getOrderSummary(readFilters(req.query));
+    const rows = await dashboardModel.getOrderSummary(readFilters(req.query), val(req.query.sortBy));
     res.json({ success: true, data: rows });
   } catch (err) {
     handleDbError(err, res);

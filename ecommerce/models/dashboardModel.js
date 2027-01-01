@@ -1,11 +1,11 @@
 // Admin dashboard queries: each one calls a function from DashboardFunctions.sql.
 const { query } = require("../config/database");
 
-const getOrderSummary = async (f) => {
+const getOrderSummary = async (f, sortBy) => {
   const result = await query(
     `SELECT * FROM public.get_sale_order_summary(p_start_date => $1, p_end_date => $2, p_status => $3,
-       p_product_type => $4, p_gender => $5, p_age_group => $6)`,
-    [f.startDate, f.endDate, f.status, f.productType, f.gender, f.ageGroup]
+       p_product_type => $4, p_gender => $5, p_age_group => $6, p_sort_by => $7)`,
+    [f.startDate, f.endDate, f.status, f.productType, f.gender, f.ageGroup, sortBy]
   );
   return result.rows;
 };

@@ -27,10 +27,13 @@ BEGIN;
 --     so it is not lost from the order count
 --   * with a category chosen, orders with no items drop out
 --     (they have no category)
--- Newest orders first.
+-- p_sort_by: 'order_date' (newest first, the default), 'total_amount'
+--   (highest first), 'customer_name' (A-Z) or 'status' (A-Z).
+--   Rows that tie are shown newest order first.
 -- Usage: SELECT * FROM get_sale_order_summary('2025-01-01', '2025-03-31', 'COMPLETED');
 --        SELECT * FROM get_sale_order_summary(NULL, NULL, NULL, 'Insulated Bottle', 'F');
 --        SELECT * FROM get_sale_order_summary(p_age_group => '25-34');
+--        SELECT * FROM get_sale_order_summary(p_gender => 'F', p_sort_by => 'total_amount');
 --        SELECT * FROM get_sale_order_summary();   -- everything
 -- --------------------------------------------
 DROP FUNCTION IF EXISTS public.get_sale_order_summary;
@@ -41,7 +44,8 @@ CREATE FUNCTION public.get_sale_order_summary(
     p_status       VARCHAR DEFAULT NULL,
     p_product_type VARCHAR DEFAULT NULL,
     p_gender       CHAR(1) DEFAULT NULL,
-    p_age_group    VARCHAR DEFAULT NULL
+    p_age_group    VARCHAR DEFAULT NULL,
+    p_sort_by      VARCHAR DEFAULT NULL
 )
 RETURNS TABLE (
     order_id       INTEGER,
@@ -58,6 +62,8 @@ RETURNS TABLE (
 LANGUAGE plpgsql
 STABLE
 AS $$
+DECLARE
+    v_sort VARCHAR := COALESCE(p_sort_by, 'order_date');
 BEGIN
     IF p_start_date > p_end_date THEN
         RAISE EXCEPTION 'The start date cannot be after the end date.' USING ERRCODE = '22023';
@@ -78,6 +84,10 @@ BEGIN
 
     IF p_age_group IS NOT NULL AND p_age_group NOT IN ('Under 18', '18-24', '25-34', '35-44', '45+') THEN
         RAISE EXCEPTION 'Age group must be Under 18, 18-24, 25-34, 35-44 or 45+.' USING ERRCODE = '22023';
+    END IF;
+
+    IF v_sort NOT IN ('order_date', 'total_amount', 'customer_name', 'status') THEN
+        RAISE EXCEPTION 'Sort by must be order_date, total_amount, customer_name or status.' USING ERRCODE = '22023';
     END IF;
 
     RETURN QUERY
@@ -106,7 +116,10 @@ BEGIN
                                                          WHEN a.age < 35 THEN '25-34'
                                                          WHEN a.age < 45 THEN '35-44'
                                                          ELSE '45+' END)
-     ORDER BY so.order_datetime DESC, so.id, i.id;
+     ORDER BY CASE WHEN v_sort = 'total_amount' THEN COALESCE(i.quantity * p.unit_price, 0) END DESC,
+              CASE v_sort WHEN 'customer_name' THEN m.username
+                          WHEN 'status'        THEN so.status END,
+              so.order_datetime DESC, so.id, i.id;  -- default order, and the tie-break for the others
 END;
 $$;
 

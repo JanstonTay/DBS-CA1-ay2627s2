@@ -37,14 +37,6 @@ function esc(v) {
 
 const money = (v) => (v == null ? "–" : `S$${Number(v).toFixed(2)}`);
 
-// Sort options from the Sort By box (the database returns newest first).
-const sorters = {
-  order_date: (a, b) => new Date(b.orderDatetime) - new Date(a.orderDatetime),
-  total_amount: (a, b) => Number(b.totalAmount) - Number(a.totalAmount),
-  customer_name: (a, b) => a.customerName.localeCompare(b.customerName),
-  status: (a, b) => a.status.localeCompare(b.status),
-};
-
 // =============================================================
 // TODO: Implement this function to load the sales order summary
 // This function should:
@@ -72,7 +64,7 @@ function filterParams(extra = {}) {
 async function loadSummary() {
   const msgEl = document.getElementById("message");
   msgEl.className = "message hidden";
-  const params = filterParams();
+  const params = filterParams({ sortBy: get("sortBy") });  // sorted by the database
   document.getElementById("resultCount").textContent = "Loading...";
 
   try {
@@ -84,7 +76,7 @@ async function loadSummary() {
       clearTable();
       return showMessage(msgEl, data.message || "Failed to load data.", "error");
     }
-    const rows = data.data.sort(sorters[get("sortBy")]);
+    const rows = data.data;
     renderTable(rows);
     updateStatCards(rows);
   } catch (err) {
