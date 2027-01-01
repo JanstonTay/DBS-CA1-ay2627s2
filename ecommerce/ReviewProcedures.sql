@@ -35,11 +35,12 @@ BEGIN
         RAISE EXCEPTION 'Rating must be between 1 and 5.' USING ERRCODE = '22023';
     END IF;
 
-    IF p_review_text IS NULL OR btrim(p_review_text) = '' THEN
+    -- \S = any visible character, so only spaces, tabs or new lines counts as empty
+    IF p_review_text IS NULL OR p_review_text !~ '\S' THEN
         RAISE EXCEPTION 'Review text cannot be empty.' USING ERRCODE = '22023';
     END IF;
 
-    IF length(btrim(p_review_text)) > 1000 THEN
+    IF length(btrim(p_review_text, E' \t\r\n')) > 1000 THEN
         RAISE EXCEPTION 'Review text cannot be longer than 1000 characters.' USING ERRCODE = '22023';
     END IF;
 END;
@@ -105,7 +106,7 @@ BEGIN
     END IF;
 
     INSERT INTO public.review (member_id, product_id, rating, review_text)
-    VALUES (p_member_id, p_product_id, p_rating, btrim(p_review_text))
+    VALUES (p_member_id, p_product_id, p_rating, btrim(p_review_text, E' \t\r\n'))
     RETURNING id INTO p_review_id;
 
 EXCEPTION
@@ -193,7 +194,7 @@ BEGIN
 
     UPDATE public.review
        SET rating = p_rating,
-           review_text = btrim(p_review_text)
+           review_text = btrim(p_review_text, E' \t\r\n')
      WHERE id = p_review_id;
 END;
 $$;

@@ -14,6 +14,7 @@ BEGIN;
 -- create_comment: comment on a review, or reply to a comment
 -- Rules:
 --   * the text cannot be empty or longer than 500 characters
+--   * the member must exist
 --   * the review must exist
 --   * top-level comment (no parent): not allowed on your own review,
 --     the review's author may only reply
@@ -37,12 +38,17 @@ DECLARE
     v_parent_review INTEGER;
     v_parent_deleted TIMESTAMP;
 BEGIN
-    IF p_comment_text IS NULL OR btrim(p_comment_text) = '' THEN
+    -- \S = any visible character, so only spaces, tabs or new lines counts as empty
+    IF p_comment_text IS NULL OR p_comment_text !~ '\S' THEN
         RAISE EXCEPTION 'Comment can''t be empty.' USING ERRCODE = '22023';
     END IF;
 
-    IF length(btrim(p_comment_text)) > 500 THEN
+    IF length(btrim(p_comment_text, E' \t\r\n')) > 500 THEN
         RAISE EXCEPTION 'Comment cannot be longer than 500 characters.' USING ERRCODE = '22023';
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM public.member WHERE id = p_member_id) THEN
+        RAISE EXCEPTION 'Member not found.' USING ERRCODE = 'P0002';
     END IF;
 
     SELECT member_id INTO v_review_author
@@ -74,7 +80,7 @@ BEGIN
     END IF;
 
     INSERT INTO public.comment (review_id, member_id, parent_comment_id, comment_text)
-    VALUES (p_review_id, p_member_id, p_parent_comment_id, btrim(p_comment_text))
+    VALUES (p_review_id, p_member_id, p_parent_comment_id, btrim(p_comment_text, E' \t\r\n'))
     RETURNING id INTO p_comment_id;
 END;
 $$;

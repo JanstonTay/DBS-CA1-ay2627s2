@@ -23,7 +23,7 @@ CREATE TABLE public.review (
     CONSTRAINT fk_review_product FOREIGN KEY (product_id) REFERENCES public.product(id),
     CONSTRAINT uq_review_member_product UNIQUE (member_id, product_id),
     CONSTRAINT chk_review_rating   CHECK (rating BETWEEN 1 AND 5),
-    CONSTRAINT chk_review_text     CHECK (btrim(review_text) <> ''),
+    CONSTRAINT chk_review_text     CHECK (review_text ~ '\S'),  -- at least one visible character
     CONSTRAINT chk_review_dates    CHECK (updated_at >= created_at)
 );
 
@@ -63,7 +63,7 @@ CREATE TABLE public.comment (
     CONSTRAINT chk_comment_not_own_parent CHECK (parent_comment_id <> id),
     -- visible comment: non-blank text; deleted comment: text erased
     CONSTRAINT chk_comment_text_state CHECK (
-        (deleted_at IS NULL AND comment_text IS NOT NULL AND btrim(comment_text) <> '')
+        (deleted_at IS NULL AND comment_text IS NOT NULL AND comment_text ~ '\S')
         OR (deleted_at IS NOT NULL AND comment_text IS NULL)
     )
 );
